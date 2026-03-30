@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Environment
+.env
+.env.local
+.env.*.local
+*.env
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Docker
+.docker/
+
+# Backend
+backend/node_modules/
+backend/dist/
+backend/build/
+
+# App
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/build/
+app/*.apk
+app/*.aab
+app/*.ipa
+
+# Simulator
+sensor-simulator/node_modules/
+sensor-simulator/dist/
+
+# Misc
+*.tgz
+*.tar.gz
+notes/
+tmp/
+temp/
