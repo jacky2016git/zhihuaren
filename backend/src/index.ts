@@ -8,6 +8,7 @@ import { Pool } from 'pg';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
 import plantRoutes from './routes/plant.routes';
+import speciesRoutes from './routes/species.routes';
 import sensorRoutes from './routes/sensor.routes';
 import deviceRoutes from './routes/device.routes';
 import sensorDataRoutes from './routes/sensorData.routes';
@@ -84,6 +85,7 @@ app.get('/health', (req: Request, res: Response) => {
 app.use('/v1/auth', authRoutes);
 app.use('/v1/users', userRoutes);
 app.use('/v1/plants', plantRoutes);
+app.use('/v1/species', speciesRoutes);
 app.use('/v1/sensors', sensorRoutes);
 app.use('/v1/devices', deviceRoutes);
 app.use('/v1/sensor-data', sensorDataRoutes);

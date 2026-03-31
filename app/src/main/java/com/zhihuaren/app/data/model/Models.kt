@@ -54,23 +54,98 @@ data class AuthResponse(
 
 // ============ Plant Models ============
 
+// 后端返回的嵌套 species 对象
+data class PlantSpecies(
+    @SerializedName("speciesId") val speciesId: String?,
+    @SerializedName("commonName") val commonName: String?,
+    @SerializedName("scientificName") val scientificName: String?,
+    @SerializedName("family") val family: String?,
+    @SerializedName("genre") val genre: String?,
+    @SerializedName("iconUrl") val iconUrl: String?
+)
+
+// 后端返回的嵌套 location 对象
+data class PlantLocation(
+    @SerializedName("room") val room: String?,
+    @SerializedName("position") val position: String?
+)
+
+// 后端返回的下次灌溉信息
+data class NextIrrigation(
+    @SerializedName("scheduledAt") val scheduledAt: String?,
+    @SerializedName("type") val type: String?
+)
+
+// 后端返回的下次施肥信息
+data class NextFertilization(
+    @SerializedName("scheduledAt") val scheduledAt: String?
+)
+
 data class Plant(
     @SerializedName("plantId") val plantId: String,
     @SerializedName("name") val name: String,
-    @SerializedName("speciesId") val speciesId: String?,
-    @SerializedName("speciesName") val speciesName: String?,
-    @SerializedName("location") val location: String?,
-    @SerializedName("photo") val photo: String?,
+    @SerializedName("nickname") val nickname: String? = null,
+    @SerializedName("species") val species: PlantSpecies? = null,
+    @SerializedName("growthStage") val growthStage: String? = null,
+    @SerializedName("plantingDate") val plantingDate: String? = null,
+    @SerializedName("location") val location: PlantLocation? = null,
+    @SerializedName("photo") val photo: String? = null,
     @SerializedName("status") val status: PlantStatus,
-    @SerializedName("healthScore") val healthScore: Int?,
-    @SerializedName("nextWateringTime") val nextWateringTime: String?,
-    @SerializedName("nextFertilizingTime") val nextFertilizingTime: String?,
-    @SerializedName("sensors") val sensors: List<SensorBasic>?,
-    @SerializedName("irrigationDevice") val irrigationDevice: DeviceBasic?,
-    @SerializedName("currentEnvironment") val currentEnvironment: EnvironmentData?,
-    @SerializedName("createdAt") val createdAt: String,
-    @SerializedName("updatedAt") val updatedAt: String
-)
+    @SerializedName("healthScore") val healthScore: Int? = null,
+    @SerializedName("sensors") val sensors: List<SensorBasic>? = null,
+    @SerializedName("irrigationDevice") val irrigationDevice: DeviceBasic? = null,
+    @SerializedName("nextIrrigation") val nextIrrigation: NextIrrigation? = null,
+    @SerializedName("nextFertilization") val nextFertilization: NextFertilization? = null,
+    @SerializedName("environmentScore") val environmentScore: Int? = null,
+    @SerializedName("createdAt") val createdAt: String = "",
+    @SerializedName("updatedAt") val updatedAt: String = "",
+    @SerializedName("currentEnvironment") val currentEnvironment: EnvironmentData? = null
+) {
+    // 便捷属性，兼容原有代码和后端嵌套结构
+    val speciesId: String? get() = species?.speciesId
+    val speciesName: String? get() = species?.commonName
+    val nextWateringTime: String? get() = nextIrrigation?.scheduledAt
+    val nextFertilizingTime: String? get() = nextFertilization?.scheduledAt
+    val locationString: String? get() = location?.room ?: location?.position
+
+    // 兼容旧的 location 直接字符串字段
+    constructor(
+        plantId: String,
+        name: String,
+        speciesId: String?,
+        speciesName: String?,
+        location: String?,
+        photo: String?,
+        status: PlantStatus,
+        healthScore: Int?,
+        nextWateringTime: String?,
+        nextFertilizingTime: String?,
+        sensors: List<SensorBasic>?,
+        irrigationDevice: DeviceBasic?,
+        currentEnvironment: EnvironmentData?,
+        createdAt: String,
+        updatedAt: String
+    ) : this(
+        plantId = plantId,
+        name = name,
+        nickname = null,
+        species = null,
+        growthStage = null,
+        plantingDate = null,
+        location = if (location != null) PlantLocation(room = location, position = null) else null,
+        photo = photo,
+        status = status,
+        healthScore = healthScore,
+        sensors = sensors,
+        irrigationDevice = irrigationDevice,
+        nextIrrigation = if (nextWateringTime != null) NextIrrigation(scheduledAt = nextWateringTime, type = null) else null,
+        nextFertilization = if (nextFertilizingTime != null) NextFertilization(scheduledAt = nextFertilizingTime) else null,
+        environmentScore = null,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        currentEnvironment = currentEnvironment
+    )
+}
 
 data class PlantBasic(
     @SerializedName("plantId") val plantId: String,
@@ -81,44 +156,59 @@ data class PlantBasic(
 
 enum class PlantStatus {
     @SerializedName("healthy") HEALTHY,
-    @SerializedName("attention") ATTENTION,
+    @SerializedName("needs_attention") NEEDS_ATTENTION,
+    @SerializedName("unhealthy") UNHEALTHY,
     @SerializedName("danger") DANGER,
     @SerializedName("dormant") DORMANT,
     @SerializedName("dead") DEAD
 }
 
+// 后端期望的 location 对象格式
+data class LocationRequest(
+    @SerializedName("room") val room: String?,
+    @SerializedName("position") val position: String?
+)
+
 data class CreatePlantRequest(
     @SerializedName("name") val name: String,
-    @SerializedName("speciesId") val speciesId: String?,
-    @SerializedName("location") val location: String?,
-    @SerializedName("photo") val photo: String?
+    @SerializedName("nickname") val nickname: String? = null,
+    @SerializedName("speciesId") val speciesId: String? = null,
+    @SerializedName("growthStage") val growthStage: String? = null,
+    @SerializedName("plantingDate") val plantingDate: String? = null,
+    @SerializedName("location") val location: LocationRequest? = null,
+    @SerializedName("photo") val photo: String? = null
 )
 
 data class UpdatePlantRequest(
-    @SerializedName("name") val name: String?,
-    @SerializedName("location") val location: String?,
-    @SerializedName("photo") val photo: String?
+    @SerializedName("nickname") val nickname: String? = null,
+    @SerializedName("growthStage") val growthStage: String? = null,
+    @SerializedName("location") val location: LocationRequest? = null,
+    @SerializedName("photo") val photo: String? = null
 )
 
 data class Species(
     @SerializedName("speciesId") val speciesId: String,
-    @SerializedName("name") val name: String,
-    @SerializedName("nameCn") val nameCn: String?,
+    @SerializedName("commonName") val commonName: String,
+    @SerializedName("scientificName") val scientificName: String?,
     @SerializedName("family") val family: String?,
-    @SerializedName("category") val category: String?,
-    @SerializedName("difficulty") val difficulty: String?,
-    @SerializedName("lightRequirement") val lightRequirement: String?,
-    @SerializedName("waterFrequency") val waterFrequency: String?,
-    @SerializedName("temperatureRange") val temperatureRange: String?,
-    @SerializedName("humidityRange") val humidityRange: String?,
-    @SerializedName("imageUrl") val imageUrl: String?,
-    @SerializedName("description") val description: String?
-)
+    @SerializedName("genre") val genre: String?,
+    @SerializedName("iconUrl") val iconUrl: String?,
+    @SerializedName("difficultyLevel") val difficultyLevel: String?,
+    @SerializedName("defaultSettings") val defaultSettings: Map<String, Any>?
+) {
+    // 兼容属性
+    val name: String get() = commonName
+    val nameCn: String? get() = commonName
+    val imageUrl: String? get() = iconUrl
+    val difficulty: String? get() = difficultyLevel
+}
 
 data class SpeciesSearchResponse(
-    @SerializedName("species") val species: List<Species>,
+    @SerializedName("data") val data: List<Species>?,
     @SerializedName("total") val total: Int
-)
+) {
+    val species: List<Species> get() = data ?: emptyList()
+}
 
 // ============ Sensor Models ============
 

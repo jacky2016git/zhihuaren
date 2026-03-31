@@ -50,7 +50,7 @@ interface ApiService {
     @DELETE("v1/plants/{plantId}")
     suspend fun deletePlant(@Path("plantId") plantId: String): Response<ApiResponse<Unit>>
 
-    @GET("v1/plants/species")
+    @GET("v1/species")
     suspend fun searchSpecies(
         @Query("keyword") keyword: String,
         @Query("page") page: Int = 1,

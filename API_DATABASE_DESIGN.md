@@ -596,7 +596,7 @@ DELETE /v1/plants/{plantId}
 #### 2.3.6 获取植物品种列表
 
 ```
-GET /v1/plants/species
+GET /v1/plants/species/list
 
 查询参数：
 - keyword: 搜索关键词
@@ -900,6 +900,31 @@ POST /v1/devices/{deviceId}/unbind
   "code": 0,
   "message": "success",
   "data": null
+}
+```
+
+#### 2.5.5 控制设备
+
+```
+POST /v1/devices/{deviceId}/control
+
+请求体：
+{
+  "command": "irrigate",
+  "params": {
+    "waterAmount": 150
+  }
+}
+
+响应示例：
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "deviceId": "dev_001",
+    "commandId": "cmd_abc123",
+    "status": "sent"
+  }
 }
 ```
 
