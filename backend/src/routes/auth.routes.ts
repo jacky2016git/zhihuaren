@@ -1,29 +1,49 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import * as bcrypt from 'bcryptjs';
 import * as jwt from 'jsonwebtoken';
+import * as rateLimit from 'express-rate-limit';
 import { v4 as uuidv4 } from 'uuid';
 import { query, queryOne, execute } from '../config/database';
 import { sendSuccess, sendError } from '../utils/response';
 import { ValidationError, AppError } from '../middleware/errorHandler';
 import { authenticate, AuthenticatedRequest } from '../middleware/auth';
+import { JWT_SECRET } from '../config/constants';
 
 const router = Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key';
 const JWT_ACCESS_EXPIRES_IN = process.env.JWT_ACCESS_EXPIRES_IN || '2h';
 const JWT_REFRESH_EXPIRES_IN = process.env.JWT_REFRESH_EXPIRES_IN || '30d';
+
+// SECURITY: Rate limiter for authentication endpoints
+const authRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 5, // 5 attempts per minute
+  message: { code: 429, message: 'Too many login attempts, please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true, // Don't count successful logins
+});
+
+// SECURITY: Stricter rate limiter for login specifically
+const loginRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  message: { code: 429, message: 'Too many login attempts, please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 function generateTokens(userId: string, email: string) {
   const accessToken = jwt.sign(
     { userId, email },
     JWT_SECRET,
-    { expiresIn: JWT_ACCESS_EXPIRES_IN }
+    { expiresIn: JWT_ACCESS_EXPIRES_IN as jwt.SignOptions['expiresIn'] }
   );
 
   const refreshToken = jwt.sign(
     { userId, email, type: 'refresh' },
     JWT_SECRET,
-    { expiresIn: JWT_REFRESH_EXPIRES_IN }
+    { expiresIn: JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'] }
   );
 
   return { accessToken, refreshToken };
@@ -48,6 +68,17 @@ router.post('/register', async (req: Request, res: Response, next: NextFunction)
 
     if (password.length < 8) {
       throw new ValidationError('password', 'Password must be at least 8 characters');
+    }
+
+    // SECURITY: Password complexity validation
+    const hasUpperCase = /[A-Z]/.test(password);
+    const hasLowerCase = /[a-z]/.test(password);
+    const hasNumbers = /\d/.test(password);
+    const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
+
+    const complexityScore = [hasUpperCase, hasLowerCase, hasNumbers, hasSpecialChar].filter(Boolean).length;
+    if (complexityScore < 2) {
+      throw new ValidationError('password', 'Password should include uppercase, lowercase, numbers, or special characters');
     }
 
     const existingUser = await queryOne<any>(
@@ -94,7 +125,7 @@ router.post('/register', async (req: Request, res: Response, next: NextFunction)
   }
 });
 
-router.post('/login', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/login', loginRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { email, password } = req.body;
 
@@ -146,7 +177,8 @@ router.post('/refresh', async (req: Request, res: Response, next: NextFunction) 
       throw new ValidationError('refreshToken', 'Refresh token is required');
     }
 
-    const decoded = jwt.verify(refreshToken, JWT_SECRET) as any;
+    // SECURITY: Explicitly specify algorithm to prevent algorithm confusion attacks
+    const decoded = jwt.verify(refreshToken, JWT_SECRET, { algorithms: ['HS256'] }) as any;
 
     if (decoded.type !== 'refresh') {
       throw new AppError(1003, 'Invalid refresh token', 401);

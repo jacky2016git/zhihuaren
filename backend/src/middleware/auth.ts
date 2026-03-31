@@ -2,11 +2,12 @@ import { Request, Response, NextFunction } from 'express';
 import * as jwt from 'jsonwebtoken';
 import { queryOne } from '../config/database';
 import { UnauthorizedError } from './errorHandler';
-import { logger } from '../utils/logger';
+import { JWT_SECRET } from '../config/constants';
 
 export interface JwtPayload {
   userId: string;
   email: string;
+  role?: string;
   iat: number;
   exp: number;
 }
@@ -15,6 +16,7 @@ export interface AuthenticatedRequest extends Request {
   user?: {
     userId: string;
     email: string;
+    role?: string;
   };
 }
 
@@ -40,11 +42,11 @@ export async function authenticate(
       throw new UnauthorizedError('No token provided');
     }
 
-    const secret = process.env.JWT_SECRET || 'your-super-secret-jwt-key';
-    const decoded = jwt.verify(token, secret) as JwtPayload;
+    // SECURITY: Explicitly specify algorithm to prevent algorithm confusion attacks
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as JwtPayload;
 
     const user = await queryOne<any>(
-      'SELECT user_id, email FROM users WHERE user_id = $1 AND deleted_at IS NULL',
+      'SELECT user_id, email, role FROM users WHERE user_id = $1 AND deleted_at IS NULL',
       [decoded.userId]
     );
 
@@ -55,6 +57,7 @@ export async function authenticate(
     req.user = {
       userId: user.user_id,
       email: user.email,
+      role: user.role,
     };
 
     next();
@@ -69,20 +72,23 @@ export async function authenticate(
   }
 }
 
+// SECURITY: Fixed authorize middleware - properly extracts and checks roles
 export function authorize(...roles: string[]) {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
     if (!req.user) {
-      next(new UnauthorizedError('Not authenticated'));
+      res.status(401).json({
+        code: 401,
+        message: 'Authentication required',
+      });
       return;
     }
 
     if (roles.length > 0) {
-      const userRole = (req as any).userRole;
+      const userRole = req.user.role;
       if (!userRole || !roles.includes(userRole)) {
         res.status(403).json({
-          code: 1003,
+          code: 403,
           message: 'Insufficient permissions',
-          meta: { timestamp: new Date().toISOString() },
         });
         return;
       }

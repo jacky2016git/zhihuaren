@@ -11,7 +11,7 @@ router.get('/', authenticate, async (req: AuthenticatedRequest, res: Response, n
   try {
     const userId = req.user!.userId;
     const { status, room, sort = 'created_at', order = 'desc' } = req.query;
-    const { page, pageSize } = parsePagination(req.query);
+    const { page, pageSize } = parsePagination(req.query) as { page: number; pageSize: number };
 
     let whereClause = 'p.user_id = $1 AND p.deleted_at IS NULL';
     const params: any[] = [userId];

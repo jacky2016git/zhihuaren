@@ -1,6 +1,30 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger';
 
+// SECURITY: Sensitive fields that should never be logged
+const SENSITIVE_FIELDS = ['password', 'password_hash', 'refreshToken', 'accessToken', 'token', 'secret', 'authorization', 'cookie', 'apiKey', 'apikey'];
+
+function sanitizeObject(obj: any): any {
+  if (obj === null || obj === undefined) return obj;
+  if (typeof obj !== 'object') return obj;
+
+  if (Array.isArray(obj)) {
+    return obj.map(item => sanitizeObject(item));
+  }
+
+  const sanitized: any = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (SENSITIVE_FIELDS.includes(key.toLowerCase())) {
+      sanitized[key] = '[REDACTED]';
+    } else if (typeof value === 'object') {
+      sanitized[key] = sanitizeObject(value);
+    } else {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
+}
+
 export class AppError extends Error {
   public code: number;
   public statusCode: number;
@@ -51,11 +75,22 @@ export function errorHandler(
   res: Response,
   next: NextFunction
 ): void {
+  // SECURITY: Sanitize request data before logging
+  const sanitizedBody = sanitizeObject(req.body);
+  const sanitizedQuery = sanitizeObject(req.query);
+  const sanitizedHeaders = sanitizeObject(req.headers);
+
   logger.error('Error occurred:', {
     error: err.message,
-    stack: err.stack,
+    stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
     path: req.path,
     method: req.method,
+    query: sanitizedQuery,
+    body: sanitizedBody,
+    headers: {
+      ...sanitizedHeaders,
+      authorization: req.headers.authorization ? '[PRESENT]' : undefined,
+    },
   });
 
   if (err instanceof AppError) {

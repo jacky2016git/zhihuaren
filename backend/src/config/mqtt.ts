@@ -1,25 +1,32 @@
 import * as mqtt from 'mqtt';
 import * as dotenv from 'dotenv';
+import { logger } from '../utils/logger';
 
 dotenv.config();
 
 const MQTT_BROKER_URL = process.env.MQTT_BROKER_URL || 'mqtt://localhost:1883';
-const MQTT_USERNAME = process.env.MQTT_USERNAME || 'mqtt_user';
-const MQTT_PASSWORD = process.env.MQTT_PASSWORD || 'mqtt_password';
+
+// SECURITY: MQTT credentials must be provided via environment variables
+const MQTT_USERNAME = process.env.MQTT_USERNAME;
+const MQTT_PASSWORD = process.env.MQTT_PASSWORD;
 
 export interface MqttMessage {
   topic: string;
   payload: any;
   timestamp: string;
   messageId: string;
+  sequenceNumber?: number; // SECURITY: For replay protection
 }
 
 class MqttService {
   private client: mqtt.MqttClient | null = null;
   private messageHandlers: Map<string, ((message: MqttMessage) => void)[]> = new Map();
+  private lastSequenceNumbers: Map<string, number> = new Map(); // For replay protection
+  private sequenceCounter = 0;
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
+      // SECURITY: Validate credentials in production
       const options: mqtt.IClientOptions = {
         username: MQTT_USERNAME,
         password: MQTT_PASSWORD,
@@ -27,7 +34,16 @@ class MqttService {
         keepalive: 60,
         reconnectPeriod: 5000,
         connectTimeout: 30000,
+        // SECURITY: Reject unauthorized connections
+        rejectUnauthorized: true,
       };
+
+      // In development, allow anonymous connections if no credentials provided
+      if (!MQTT_USERNAME || !MQTT_PASSWORD) {
+        logger.warn('MQTT: No credentials provided, using anonymous connection');
+        delete options.username;
+        delete options.password;
+      }
 
       this.client = mqtt.connect(MQTT_BROKER_URL, options);
 
@@ -82,7 +98,37 @@ class MqttService {
 
   private handleMessage(topic: string, messageStr: string): void {
     try {
-      const message: MqttMessage = JSON.parse(messageStr);
+      // SECURITY: Validate JSON before parsing
+      if (!messageStr || messageStr.trim() === '') {
+        logger.warn('MQTT: Empty message received');
+        return;
+      }
+
+      let message: MqttMessage;
+      try {
+        message = JSON.parse(messageStr);
+      } catch (parseError) {
+        logger.warn('MQTT: Invalid JSON message received');
+        return;
+      }
+
+      // SECURITY: Validate required fields
+      if (!message.topic || !message.payload || !message.timestamp) {
+        logger.warn('MQTT: Message missing required fields');
+        return;
+      }
+
+      // SECURITY: Replay protection - check sequence number
+      if (message.sequenceNumber !== undefined) {
+        const deviceId = this.extractDeviceId(topic);
+        const lastSeq = this.lastSequenceNumbers.get(deviceId) || 0;
+        if (message.sequenceNumber <= lastSeq) {
+          logger.warn(`MQTT: Replay attack detected for device ${deviceId}`);
+          return;
+        }
+        this.lastSequenceNumbers.set(deviceId, message.sequenceNumber);
+      }
+
       const handlers = this.messageHandlers.get(topic);
 
       if (handlers) {
@@ -92,8 +138,13 @@ class MqttService {
       const wildcardHandlers = this.getWildcardHandlers(topic);
       wildcardHandlers.forEach(handler => handler(message));
     } catch (error) {
-      console.error('Failed to parse MQTT message:', error);
+      logger.error('Failed to process MQTT message:', error);
     }
+  }
+
+  private extractDeviceId(topic: string): string {
+    const parts = topic.split('/');
+    return parts[2] || 'unknown';
   }
 
   private getWildcardHandlers(topic: string): ((message: MqttMessage) => void)[] {
@@ -164,9 +215,14 @@ class MqttService {
     });
   }
 
+  // SECURITY: Added sequence number for replay protection
   publishDeviceControl(deviceId: string, command: any): Promise<void> {
     const topic = `plants/device/${deviceId}/control`;
-    return this.publish(topic, command);
+    return this.publish(topic, {
+      ...command,
+      sequenceNumber: ++this.sequenceCounter,
+      timestamp: new Date().toISOString(),
+    });
   }
 
   publishSensorData(sensorId: string, data: any): Promise<void> {

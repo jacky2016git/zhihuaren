@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.zhihuaren.app.data.api.ApiService
+import com.zhihuaren.app.data.api.MockApiService
 import com.zhihuaren.app.util.SessionManager
 import dagger.Module
 import dagger.Provides
@@ -19,6 +20,9 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "zhihuaren_prefs")
+
+// Set to true to use Mock API for testing
+private const val USE_MOCK_API = true
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -81,6 +85,10 @@ object AppModule {
     @Provides
     @Singleton
     fun provideApiService(retrofit: Retrofit): ApiService {
-        return retrofit.create(ApiService::class.java)
+        return if (USE_MOCK_API) {
+            MockApiService()
+        } else {
+            retrofit.create(ApiService::class.java)
+        }
     }
 }
